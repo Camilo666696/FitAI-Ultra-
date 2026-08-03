@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FitAI Pro</title>
+
+    <!-- Configuração do PWA -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#00e676">
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('sw.js');
+        });
+      }
+    </script>
+
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+        body { background-color: #121212; color: #ffffff; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 15px; }
+        
+        .card { background-color: #1e1e1e; border-radius: 12px; width: 100%; max-width: 480px; padding: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.6); }
+        h2, h3 { color: #00e676; text-align: center; margin-bottom: 15px; }
+        
+        .input-group { margin-bottom: 12px; }
+        label { display: block; margin-bottom: 5px; font-size: 13px; color: #aaa; }
+        input, select, textarea { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #333; background: #2a2a2a; color: #fff; font-size: 15px; outline: none; }
+        button { width: 100%; padding: 12px; border: none; border-radius: 8px; background-color: #00e676; color: #000; font-weight: bold; font-size: 15px; cursor: pointer; margin-top: 8px; }
+        button.secondary { background-color: #333; color: #fff; }
+        .toggle-btn { background: none; color: #888; border: none; margin-top: 10px; width: 100%; text-decoration: underline; font-size: 13px; }
+        
+        /* Chat UI */
+        .chat-box { height: 260px; overflow-y: auto; background: #181818; border-radius: 8px; padding: 10px; border: 1px solid #2a2a2a; margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px; }
+        .msg { padding: 8px 12px; border-radius: 8px; max-width: 80%; font-size: 14px; line-height: 1.4; }
+        .msg.user { background: #00e676; color: #000; align-self: flex-end; }
+        .msg.ai { background: #2a2a2a; color: #fff; align-self: flex-start; }
+        
+        /* Workout Output Box */
+        .workout-box { background: #181818; border-radius: 8px; padding: 15px; border: 1px solid #00e676; margin-top: 15px; max-height: 300px; overflow-y: auto; white-space: pre-wrap; font-size: 14px; line-height: 1.5; color: #ddd; }
+
+        /* Status Badges */
+        .badge { display: inline-block; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; }
+        .badge-free { background-color: #ff9800; color: #000; }
+        .badge-premium { background-color: #00e676; color: #000; }
+        
+        .message { margin-top: 10px; font-size: 13px; text-align: center; padding: 8px; border-radius: 6px; display: none; }
+        .error { background-color: rgba(255, 0, 0, 0.2); color: #ff5252; }
+        .success { background-color: rgba(0, 230, 118, 0.2); color: #00e676; }
+        .hidden { display: none !important; }
+        
+        .nav-tabs { display: flex; gap: 5px; margin-bottom: 15px; }
+        .nav-tabs button { flex: 1; padding: 8px 5px; font-size: 12px; }
+    </style>
+</head>
+<body>
+
+    <!-- AUTENTICAÇÃO -->
+    <div class="card" id="authSection">
+        <h2 id="formTitle">FitAI Pro - Entrar</h2>
+        <form id="authForm">
+            <div class="input-group hidden" id="nameGroup">
+                <label>Nome Completo</label>
+                <input type="text" id="userName" placeholder="Seu nome">
+            </div>
+            <div class="input-group">
+                <label>E-mail</label>
+                <input type="email" id="userEmail" required placeholder="seu@email.com">
+            </div>
+            <div class="input-group">
+                <label>Senha</label>
+                <input type="password" id="userPassword" required placeholder="Sua senha">
+            </div>
+            <button type="submit" id="submitBtn">Entrar no App</button>
+        </form>
+        <button class="toggle-btn" id="toggleAuth">Não tem conta? Cadastre-se</button>
+        <div id="authMsg" class="message"></div>
+    </div>
+
+    <!-- MAIN DASHBOARD -->
+    <div class="card hidden" id="appSection">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <div>
+                <span id="displayUserName" style="font-weight: bold;">Usuário</span>
+                <div id="displayPlan"></div>
+            </div>
+            <button id="logoutBtn" style="width: auto; padding: 6px 12px; font-size: 12px; background: #ff5252; color: #fff;">Sair</button>
+        </div>
+
+        <!-- NAVEGAÇÃO -->
+        <div class="nav-tabs">
+            <button id="tabChatBtn" style="background-color: #00e676; color: #000;">Coach IA</button>
+            <button id="tabWorkoutBtn" class="secondary">Meu Treino</button>
+            <button id="tabPayBtn" class="secondary">Upgrade</button>
+        </div>
+
+        <!-- ABA 1: CHAT DA IA -->
+        <div id="tabChat">
+            <div class="chat-box" id="chatContainer">
+                <div class="msg ai">Olá! Sou o seu Treinador FitAI. Como posso te ajudar hoje?</div>
+            </div>
+            <div style="font-size: 11px; color: #aaa; margin-bottom: 6px;" id="usageCounter"></div>
+            <div style="display: flex; gap: 5px;">
+                <input type="text" id="promptInput" placeholder="Ex: Dicas para postura no agachamento..." style="flex: 1;">
+                <button id="sendBtn" style="width: auto; padding: 0 15px;">Enviar</button>
+            </div>
+        </div>
+
+        <!-- ABA 2: GERADOR DE TREINOS -->
+        <div id="tabWorkout" class="hidden">
+            <h3>Gerador de Ficha de Treino</h3>
+            <form id="workoutForm" style="margin-top: 10px;">
+                <div class="input-group">
+                    <label>Seu Objetivo</label>
+                    <select id="workoutGoal">
+                        <option value="Hipertrofia (Ganho de Massa Muscular)">Hipertrofia (Ganhar Massa)</option>
+                        <option value="Emagrecimento e Definição">Emagrecimento / Perda de Gordura</option>
+                        <option value="Condicionamento Físico e Resistência">Resistência / Saúde Geral</option>
+                    </select>
+                </div>
+                <div class="input-group">
+                    <label>Nível de Experiência</label>
+                    <select id="workoutLevel">
+                        <option value="Iniciante (menos de 6 meses de treino)">Iniciante</option>
+                        <option value="Intermediário (6 meses a 2 anos)">Intermediário</option>
+                        <option value="Avançado (mais de 2 anos)">Avançado</option>
+                    </select>
+                </div>
+                <div class="input-group">
+                    <label>Frequência Semanal</label>
+                    <select id="workoutDays">
+                        <option value="3 dias por semana (Treino A, B, C)">3 Dias / Semana</option>
+                        <option value="4 dias por semana (Treino Upper/Lower)">4 Dias / Semana</option>
+                        <option value="5 dias por semana (Treino ABCDE)">5 Dias / Semana</option>
+                    </select>
+                </div>
+                <button type="submit" id="generateWorkoutBtn">Gerar Nova Ficha com IA</button>
+            </form>
+
+            <!-- EXIBIÇÃO DA FICHA SALVA -->
+            <div id="workoutDisplayArea" class="hidden">
+                <div class="workout-box" id="workoutContent"></div>
+            </div>
+            <div id="workoutMsg" class="message"></div>
+        </div>
+
+        <!-- ABA 3: PAGAMENTO -->
+        <div id="tabPay" class="hidden">
+            <h3>Assinar FitAI Premium</h3>
+            <p style="font-size: 13px; color: #ccc; text-align: center; margin-bottom: 15px;">
+                Acesso ilimitado ao Coach IA e suporte prioritário.
+            </p>
+            <form id="paymentForm">
+                <div class="input-group">
+                    <label>Escolha o Plano</label>
+                    <select id="planSelect">
+                        <option value="mensal_aoa">Mensal - 5.000 Kz (AOA)</option>
+                        <option value="anual_aoa">Anual - 45.000 Kz (AOA)</option>
+                        <option value="mensal_usd">Mensal - $9.99 USD</option>
+                        <option value="anual_usd">Anual - $89.99 USD</option>
+                    </select>
+                </div>
+                <div class="input-group">
+                    <label>Número do Comprovante / Referência</label>
+                    <input type="text" id="payRef" required placeholder="Ex: Ref Multicaixa Express / IBAN">
+                </div>
+                <button type="submit" id="paySubmitBtn">Enviar Comprovante para Validação</button>
+            </form>
+            <div id="payMsg" class="message"></div>
+        </div>
+    </div>
+
+    <!-- FIREBASE SDK v10 -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { 
+            getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, 
+            onAuthStateChanged, signOut 
+        } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        import { 
+            getFirestore, doc, setDoc, getDoc, updateDoc, collection, addDoc 
+        } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyC1Q1Y3MJv2U_YsoihRYnMWIE-60ZJMLbY",
+            authDomain: "fitai-ultra.firebaseapp.com",
+            databaseURL: "https://fitai-ultra-default-rtdb.firebaseio.com",
+            projectId: "fitai-ultra",
+            storageBucket: "fitai-ultra.firebasestorage.app",
+            messagingSenderId: "50507375809",
+            appId: "1:50507375809:web:0c156c56857019fa86e040",
+            measurementId: "G-N80E54DWBT"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        let currentUser = null;
+        let userData = null;
+        let isSignUp = false;
+
+        const authSection = document.getElementById('authSection');
+        const appSection = document.getElementById('appSection');
+        const authForm = document.getElementById('authForm');
+        const toggleAuth = document.getElementById('toggleAuth');
+        const authMsg = document.getElementById('authMsg');
+
+        toggleAuth.addEventListener('click', () => {
+            isSignUp = !isSignUp;
+            document.getElementById('formTitle').innerText = isSignUp ? "FitAI Pro - Cadastrar" : "FitAI Pro - Entrar";
+            document.getElementById('submitBtn').innerText = isSignUp ? "Criar Conta Real" : "Entrar no App";
+            document.getElementById('nameGroup').classList.toggle('hidden', !isSignUp);
+            toggleAuth.innerText = isSignUp ? "Já tem conta? Faça Login" : "Não tem conta? Cadastre-se";
+        });
+
+        authForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('userEmail').value;
+            const password = document.getElementById('userPassword').value;
+            const name = document.getElementById('userName').value;
+
+            try {
+                if (isSignUp) {
+                    if (!name) throw new Error("Informe o seu nome.");
+                    const res = await createUserWithEmailAndPassword(auth, email, password);
+                    await setDoc(doc(db, "users", res.user.uid), {
+                        uid: res.user.uid,
+                        nome: name,
+                        email: email,
+                        plan: "free",
+                        dailyCount: 0,
+                        lastActiveDate: new Date().toISOString().split('T')[0],
+                        createdAt: new Date().toISOString()
+                    });
+                } else {
+                    await signInWithEmailAndPassword(auth, email, password);
+                }
+            } catch (err) {
+                showMsg(authMsg, err.message, "error");
+            }
+        });
+
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                currentUser = user;
+                authSection.classList.add('hidden');
+                appSection.classList.remove('hidden');
+                await loadUserData();
+                await loadSavedWorkout();
+            } else {
+                currentUser = null;
+                userData = null;
+                authSection.classList.remove('hidden');
+                appSection.classList.add('hidden');
+            }
+        });
+
+        async function loadUserData() {
+            const userSnap = await getDoc(doc(db, "users", currentUser.uid));
+            if (userSnap.exists()) {
+                userData = userSnap.data();
+                document.getElementById('displayUserName').innerText = userData.nome;
+                
+                const isPremium = userData.plan === "premium";
+                document.getElementById('displayPlan').innerHTML = isPremium 
+                    ? `<span class="badge badge-premium">Plano PREMIUM</span>`
+                    : `<span class="badge badge-free">Plano GRATUITO</span>`;
+
+                updateUsageUI();
+            }
+        }
+
+        function updateUsageUI() {
+            const usageCounter = document.getElementById('usageCounter');
+            if (userData.plan === "premium") {
+                usageCounter.innerText = "Perguntas de IA: Ilimitadas (Premium)";
+            } else {
+                const today = new Date().toISOString().split('T')[0];
+                const count = (userData.lastActiveDate === today) ? (userData.dailyCount || 0) : 0;
+                usageCounter.innerText = `Perguntas hoje: ${count} de 3 gratuitas`;
+            }
+        }
+
+        // CARREGAR TREINO SALVO DO FIRESTORE
+        async function loadSavedWorkout() {
+            const workoutDoc = await getDoc(doc(db, "workouts", currentUser.uid));
+            if (workoutDoc.exists()) {
+                const data = workoutDoc.data();
+                document.getElementById('workoutContent').innerText = data.routine;
+                document.getElementById('workoutDisplayArea').classList.remove('hidden');
+            }
+        }
+
+        // NAVEGAÇÃO ENTRE ABAS
+        const tabChatBtn = document.getElementById('tabChatBtn');
+        const tabWorkoutBtn = document.getElementById('tabWorkoutBtn');
+        const tabPayBtn = document.getElementById('tabPayBtn');
+
+        const tabChat = document.getElementById('tabChat');
+        const tabWorkout = document.getElementById('tabWorkout');
+        const tabPay = document.getElementById('tabPay');
+
+        function resetTabStyles() {
+            tabChatBtn.className = "secondary";
+            tabWorkoutBtn.className = "secondary";
+            tabPayBtn.className = "secondary";
+            tabChatBtn.style.backgroundColor = "#333"; tabChatBtn.style.color = "#fff";
+            tabWorkoutBtn.style.backgroundColor = "#333"; tabWorkoutBtn.style.color = "#fff";
+            tabPayBtn.style.backgroundColor = "#333"; tabPayBtn.style.color = "#fff";
+
+            tabChat.classList.add('hidden');
+            tabWorkout.classList.add('hidden');
+            tabPay.classList.add('hidden');
+        }
+
+        tabChatBtn.addEventListener('click', () => {
+            resetTabStyles();
+            tabChat.classList.remove('hidden');
+            tabChatBtn.style.backgroundColor = "#00e676"; tabChatBtn.style.color = "#000";
+        });
+
+        tabWorkoutBtn.addEventListener('click', () => {
+            resetTabStyles();
+            tabWorkout.classList.remove('hidden');
+            tabWorkoutBtn.style.backgroundColor = "#00e676"; tabWorkoutBtn.style.color = "#000";
+        });
+
+        tabPayBtn.addEventListener('click', () => {
+            resetTabStyles();
+            tabPay.classList.remove('hidden');
+            tabPayBtn.style.backgroundColor = "#00e676"; tabPayBtn.style.color = "#000";
+        });
+
+        // CHAT DE IA
+        const sendBtn = document.getElementById('sendBtn');
+        const promptInput = document.getElementById('promptInput');
+        const chatContainer = document.getElementById('chatContainer');
+
+        sendBtn.addEventListener('click', async () => {
+            const prompt = promptInput.value.trim();
+            if (!prompt) return;
+
+            const today = new Date().toISOString().split('T')[0];
+            let currentCount = (userData.lastActiveDate === today) ? (userData.dailyCount || 0) : 0;
+
+            if (userData.plan !== "premium" && currentCount >= 3) {
+                appendChat("Atenção", "Atingiu o limite de 3 perguntas gratuitas. Faça o Upgrade para o plano Premium!", "ai");
+                return;
+            }
+
+            appendChat("Você", prompt, "user");
+            promptInput.value = "";
+            sendBtn.disabled = true;
+
+            try {
+                const response = await fetch("https://text.pollinations.ai/", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        messages: [
+                            { role: "system", content: "Você é um personal trainer profissional do FitAI Pro." },
+                            { role: "user", content: prompt }
+                        ]
+                    })
+                });
+
+                const aiReply = await response.text();
+                appendChat("FitAI", aiReply, "ai");
+
+                if (userData.plan !== "premium") {
+                    currentCount++;
+                    userData.dailyCount = currentCount;
+                    userData.lastActiveDate = today;
+                    await updateDoc(doc(db, "users", currentUser.uid), { dailyCount: currentCount, lastActiveDate: today });
+                    updateUsageUI();
+                }
+            } catch (err) {
+                appendChat("Erro", "Erro ao conectar com a IA.", "ai");
+            } finally {
+                sendBtn.disabled = false;
+            }
+        });
+
+        function appendChat(author, text, type) {
+            const div = document.createElement('div');
+            div.className = `msg ${type}`;
+            div.innerHTML = `<strong>${author}:</strong> ${text}`;
+            chatContainer.appendChild(div);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        // GERAR FICHA DE TREINO COM IA E SALVAR NO FIRESTORE
+        const workoutForm = document.getElementById('workoutForm');
+        const generateWorkoutBtn = document.getElementById('generateWorkoutBtn');
+        const workoutMsg = document.getElementById('workoutMsg');
+
+        workoutForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const goal = document.getElementById('workoutGoal').value;
+            const level = document.getElementById('workoutLevel').value;
+            const days = document.getElementById('workoutDays').value;
+
+            generateWorkoutBtn.disabled = true;
+            generateWorkoutBtn.innerText = "Criando Ficha com IA...";
+
+            const systemPrompt = "Você é um personal trainer especialista. Monte uma ficha de treino completa, organizada por dias com nomes dos exercícios, séries e repetições de forma clara e visualmente estruturada.";
+            const userPrompt = `Crie um treino estruturado para um aluno com os seguintes dados:\n- Objetivo: ${goal}\n- Nível: ${level}\n- Frequência: ${days}`;
+
+            try {
+                const response = await fetch("https://text.pollinations.ai/", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        messages: [
+                            { role: "system", content: systemPrompt },
+                            { role: "user", content: userPrompt }
+                        ]
+                    })
+                });
+
+                const generatedRoutine = await response.text();
+
+                // Salvar a ficha gerada no Firestore associada ao ID do usuário
+                await setDoc(doc(db, "workouts", currentUser.uid), {
+                    userId: currentUser.uid,
+                    routine: generatedRoutine,
+                    updatedAt: new Date().toISOString()
+                });
+
+                document.getElementById('workoutContent').innerText = generatedRoutine;
+                document.getElementById('workoutDisplayArea').classList.remove('hidden');
+                showMsg(workoutMsg, "Nova ficha gerada e salva com sucesso!", "success");
+
+            } catch (err) {
+                showMsg(workoutMsg, "Erro ao gerar treino: " + err.message, "error");
+            } finally {
+                generateWorkoutBtn.disabled = false;
+                generateWorkoutBtn.innerText = "Gerar Nova Ficha com IA";
+            }
+        });
+
+        // ENVIO DE PAGAMENTO
+        const paymentForm = document.getElementById('paymentForm');
+        const payMsg = document.getElementById('payMsg');
+
+        paymentForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const plan = document.getElementById('planSelect').value;
+            const ref = document.getElementById('payRef').value;
+
+            try {
+                await addDoc(collection(db, "payments"), {
+                    userId: currentUser.uid,
+                    userName: userData.nome,
+                    userEmail: userData.email,
+                    planSelected: plan,
+                    paymentRef: ref,
+                    status: "pendente",
+                    createdAt: new Date().toISOString()
+                });
+
+                showMsg(payMsg, "Comprovante enviado! Aguarde a validação do administrador.", "success");
+                paymentForm.reset();
+            } catch (err) {
+                showMsg(payMsg, "Erro ao registrar pagamento: " + err.message, "error");
+            }
+        });
+
+        document.getElementById('logoutBtn').addEventListener('click', () => signOut(auth));
+
+        function showMsg(el, msg, type) {
+            el.innerText = msg;
+            el.className = `message ${type}`;
+            el.style.display = "block";
+        }
+    </script>
+</body>
+</html>
